@@ -2,8 +2,7 @@
 
 import Image from 'next/image';
 import { ChevronRight } from 'lucide-react';
-
-const APP_STORE_URL = 'https://apps.apple.com/app/reetle/id6747426043';
+import { appStoreUrl } from '@/config/site-promos';
 
 function AppleIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
@@ -24,7 +23,7 @@ function AppleIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
 export default function AppStoreCTA() {
   return (
     <a
-      href={APP_STORE_URL}
+      href={appStoreUrl('web-card')}
       target="_blank"
       rel="noopener noreferrer"
       className="relative bg-primary text-white overflow-hidden border border-ui-border flex h-full flex-1 transition-all duration-200 hover:shadow-md hover:border-primary/40 group no-underline"

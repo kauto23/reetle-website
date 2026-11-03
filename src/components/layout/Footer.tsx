@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import { appStoreUrl } from '@/config/site-promos';
 
 export default function Footer() {
   return (
@@ -23,7 +24,7 @@ export default function Footer() {
             <ul className="flex flex-wrap justify-center gap-[20px] sm:gap-[28px] list-none">
               <li>
                 <a
-                  href="https://apps.apple.com/app/reetle/id6747426043"
+                  href={appStoreUrl('web-footer')}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-body-sm text-white/70 hover:text-white transition-colors"
