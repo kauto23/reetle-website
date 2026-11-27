@@ -42,18 +42,6 @@ export function getCookie(name: string): string | null {
 const inFlightSyncs = new Set<string>();
 
 /**
- * Apply a redirect link's default UTMs only when the incoming URL carries none,
- * so tagged links (e.g. paid ads) keep their own attribution unmixed.
- */
-export function applyDefaultUtms(params: URLSearchParams, defaults: Record<string, string>): void {
-  const hasUtm = Array.from(params.keys()).some((key) => key.startsWith('utm_'));
-  if (hasUtm) return;
-  for (const [key, value] of Object.entries(defaults)) {
-    params.set(key, value);
-  }
-}
-
-/**
  * Retrieve or create a persistent anonymous session ID.
  */
 export function getOrCreateSessionId(): string {
@@ -77,22 +65,20 @@ export function getOrCreateSessionId(): string {
 /**
  * Extract acquisition parameters from URL and save as first-touch attribution.
  *
- * @param customLandingPath Optional path override (e.g. before redirecting from /fo/[id])
- * @param customSearch Optional search string override (defaults to window.location.search)
+ * The /fo/:id and /ig short links for organic posts are Firebase redirects
+ * (firebase.json) that add the organic UTMs and a landing_path param.
+ *
  * @returns The captured acquisition object, or null if no parameters found.
  */
-export function captureAcquisitionFromUrl(
-  customLandingPath?: string,
-  customSearch?: string
-): AcquisitionData | null {
+export function captureAcquisitionFromUrl(): AcquisitionData | null {
   if (typeof window === 'undefined') return null;
 
   try {
     const sessionId = getOrCreateSessionId();
-    const search = customSearch !== undefined ? customSearch : window.location.search;
+    const search = window.location.search;
     const params = new URLSearchParams(search);
     const landingParam = params.get('landing_path')?.trim();
-    const path = customLandingPath || landingParam || window.location.pathname;
+    const path = landingParam || window.location.pathname;
 
     const utm_source = params.get('utm_source')?.trim();
     const utm_medium = params.get('utm_medium')?.trim();
@@ -137,7 +123,7 @@ export function captureAcquisitionFromUrl(
       return existing;
     }
 
-    if (!hasMarketingParams && !search && !customLandingPath) {
+    if (!hasMarketingParams && !search) {
       return null;
     }
 
