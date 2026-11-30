@@ -202,7 +202,8 @@ function compareNewestFirst(a: Article, b: Article): number {
 
 function buildReadyQueue(articles: Article[]): QueueItem[] {
   const readyArticles = articles.filter(
-    a => a.audioGenerated && a.contentId && a.contentId.length > 0
+    // Live blogs have no audio while they run (R-113).
+    a => !a.isLive && a.audioGenerated && a.contentId && a.contentId.length > 0
   );
   if (readyArticles.length === 0) return [];
 
@@ -328,7 +329,7 @@ function findGenerationCandidate(
   articles: Article[],
   excludeIds: Set<string>
 ): { article: Article; needsContent: boolean } | null {
-  const sorted = [...articles].sort(compareNewestFirst);
+  const sorted = articles.filter(a => !a.isLive).sort(compareNewestFirst);
   const preferred = sorted.find(
     a => !a.audioGenerated && a.contentGenerated && a.contentId && !excludeIds.has(a.articleId)
   );

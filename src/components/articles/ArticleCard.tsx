@@ -2,13 +2,15 @@
 
 import { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { Check, Image as ImageIcon, MessageCircleQuestion, X } from 'lucide-react';
+import { Check, Image as ImageIcon, MessageCircleQuestion, RefreshCw, X } from 'lucide-react';
 import type { Article } from '@/types/article';
 import { useHasHover } from '@/hooks/useHasHover';
 import { labelFromMap } from '@/lib/translationMap';
 import ArticleQueueButton from '@/components/articles/ArticleQueueButton';
 import { usePlayAllAudio } from '@/contexts/PlayAllAudioContext';
 import { cn } from '@/lib/utils';
+import { liveTimeAgo, type LiveBlogStrings } from '@/lib/liveBlog';
+import { LiveLabel, useLiveBlogStrings } from '@/components/articles/LiveBlog';
 
 type CardVariant = 'hero' | 'sidebar' | 'grid' | 'featured' | 'carousel';
 
@@ -86,21 +88,32 @@ function ImagePlaceholder({ size = 32 }: { size?: number }) {
   );
 }
 
-function ReadBadge({ size = 'md' }: { size?: 'sm' | 'md' }) {
+function ReadBadge({ size = 'md', updatedLabel }: { size?: 'sm' | 'md'; updatedLabel?: string }) {
+  // Read, but the story has been updated since: "Updated" in purple (R-113).
+  const Icon = updatedLabel ? RefreshCw : Check;
+  const colour = updatedLabel ? 'bg-primary' : 'bg-correct';
   if (size === 'sm') {
     return (
-      <div className="absolute top-[8px] right-[8px] bg-correct text-white text-label-sm px-[6px] py-[2px] flex items-center gap-[3px] pointer-events-none">
-        <Check className="w-2.5 h-2.5" strokeWidth={3} />
-        Read
+      <div className={cn('absolute top-[8px] right-[8px] text-white text-label-sm px-[6px] py-[2px] flex items-center gap-[3px] pointer-events-none', colour)}>
+        <Icon className="w-2.5 h-2.5" strokeWidth={3} />
+        {updatedLabel ?? 'Read'}
       </div>
     );
   }
   return (
-    <div className="absolute top-[10px] right-[10px] bg-correct text-white text-label-sm px-[8px] py-[3px] flex items-center gap-[4px] pointer-events-none">
-      <Check className="w-3 h-3" strokeWidth={3} />
-      Read
+    <div className={cn('absolute top-[10px] right-[10px] text-white text-label-sm px-[8px] py-[3px] flex items-center gap-[4px] pointer-events-none', colour)}>
+      <Icon className="w-3 h-3" strokeWidth={3} />
+      {updatedLabel ?? 'Read'}
     </div>
   );
+}
+
+/** Read / Updated badge; a live blog needs neither (LIVE and its last update say it all). */
+function CardReadBadge({ article, size, strings }: { article: Article; size?: 'sm' | 'md'; strings: LiveBlogStrings }) {
+  if (article.isLive) return null;
+  if (article.updatedSinceRead) return <ReadBadge size={size} updatedLabel={strings.updatedBadge} />;
+  if (article.read) return <ReadBadge size={size} />;
+  return null;
 }
 
 /** Shared text block: meta row, headline left, actions column on the right. */
@@ -117,7 +130,9 @@ function CardTextStack({
   fillTextArea = false,
   onHeadlineMouseEnter,
   onHeadlineMouseLeave,
+  liveStrings,
 }: {
+  liveStrings: LiveBlogStrings;
   article: Article;
   hideTopicLabel: boolean;
   topicLabel: string | null;
@@ -132,6 +147,8 @@ function CardTextStack({
   onHeadlineMouseLeave?: () => void;
 }) {
   const primaryLeft = hideTopicLabel ? article.hoursSinceMostRecent : topicLabel;
+  // A live blog shows LIVE in place of the topic, and when it last gained an update.
+  const liveAgo = article.isLive ? liveTimeAgo(article.liveLastUpdateAt, liveStrings) : null;
   const headlineClampClass = typography.headlineClamp ?? 'line-clamp-3';
 
   return (
@@ -144,7 +161,12 @@ function CardTextStack({
           isRefreshing && refreshBlur,
         )}
       >
-        {primaryLeft ? (
+        {article.isLive ? (
+          <span className="flex min-w-0 flex-1 items-center gap-[6px] truncate">
+            <LiveLabel strings={liveStrings} />
+            {liveAgo && <span className="normal-case font-normal text-ui-muted-foreground">{liveAgo}</span>}
+          </span>
+        ) : primaryLeft ? (
           <span
             className={cn(
               'min-w-0 flex-1 truncate',
@@ -238,7 +260,10 @@ function HeadlineRow({
           ? 'ml-0 flex-col gap-0 sm:ml-auto sm:flex-row sm:gap-1'
           : 'ml-auto gap-1',
     )}>
-      <ArticleQueueButton article={article} size={queueButtonSize === 'md' ? 'md' : 'sm'} layout={layout} />
+      {/* Live blogs have no audio while they run. */}
+      {!article.isLive && (
+        <ArticleQueueButton article={article} size={queueButtonSize === 'md' ? 'md' : 'sm'} layout={layout} />
+      )}
       {article.headlineFamiliar && (
         <button
           onClick={toggleTranslation}
@@ -270,7 +295,9 @@ function CardChrome({
 }) {
   return (
     <article
-      className={cn(cardBase, className, article.read && 'opacity-70', nowPlayingClass)}
+      // Read cards fade back, unless there is something new: a live blog
+      // still running, or a story updated since it was read.
+      className={cn(cardBase, className, article.read && !article.isLive && !article.updatedSinceRead && 'opacity-70', nowPlayingClass)}
     >
       {children}
     </article>
@@ -297,6 +324,7 @@ export default function ArticleCard({
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasHover = useHasHover();
   const playAll = usePlayAllAudio();
+  const liveStrings = useLiveBlogStrings();
   const isNowPlaying = playAll.isCurrentArticleInPlayAll(article.articleId) && playAll.isPlaying;
   // Outline (not border) so the playing card's layout stays pixel-identical
   // to its siblings; negative offset draws the ring just inside the card edge.
@@ -353,6 +381,7 @@ export default function ArticleCard({
   const carouselTypography = CARD_TYPOGRAPHY.carousel;
 
   const sharedTextStackProps = {
+    liveStrings,
     article,
     hideTopicLabel,
     topicLabel,
@@ -373,7 +402,7 @@ export default function ArticleCard({
             ) : (
               <ImagePlaceholder size={48} />
             )}
-            {article.read && <ReadBadge />}
+            <CardReadBadge article={article} strings={liveStrings} />
             {showTranslationHint && (
               <div className="absolute bottom-0 left-0 right-0 flex items-center gap-2 px-4 sm:px-5 py-2 bg-ui-primary/90 backdrop-blur-sm">
                 {hasHover && <MessageCircleQuestion className="w-4 h-4 text-white/90 shrink-0" />}
@@ -409,7 +438,7 @@ export default function ArticleCard({
             ) : (
               <ImagePlaceholder size={28} />
             )}
-            {article.read && <ReadBadge size="sm" />}
+            <CardReadBadge article={article} size="sm" strings={liveStrings} />
           </div>
           <div className="flex flex-1 min-w-0 flex-col justify-center p-[10px] sm:p-[10px]">
             <CardTextStack
@@ -433,7 +462,7 @@ export default function ArticleCard({
             ) : (
               <ImagePlaceholder size={40} />
             )}
-            {article.read && <ReadBadge size="sm" />}
+            <CardReadBadge article={article} size="sm" strings={liveStrings} />
           </div>
           <div className="flex shrink-0 flex-col justify-center p-[12px] sm:p-[14px] lg:min-h-[112px] lg:p-[14px]">
             <CardTextStack
@@ -453,7 +482,7 @@ export default function ArticleCard({
             ) : (
               <ImagePlaceholder />
             )}
-            {article.read && <ReadBadge size="sm" />}
+            <CardReadBadge article={article} size="sm" strings={liveStrings} />
           </div>
           <div className="flex flex-1 flex-col p-[10px]">
             <CardTextStack
@@ -472,7 +501,7 @@ export default function ArticleCard({
           ) : (
             <ImagePlaceholder />
           )}
-          {article.read && <ReadBadge size="sm" />}
+          <CardReadBadge article={article} size="sm" strings={liveStrings} />
         </div>
         <div className="flex shrink-0 flex-col justify-center p-[10px] lg:min-h-[112px] lg:p-[12px]">
           <CardTextStack

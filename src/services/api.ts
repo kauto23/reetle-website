@@ -1,7 +1,8 @@
 import { API_BASE_URL } from '@/config/environment';
 import { getOrCreateSessionId, getStoredAcquisition } from '@/lib/acquisition';
 import type { User, TargetLanguage } from '@/types/user';
-import type { Article, ArticlesResponse } from '@/types/article';
+import type { Article, ArticleFreshness, ArticlesResponse } from '@/types/article';
+import { FEATURES_HEADER, SUPPORTED_FEATURES } from '@/lib/liveBlog';
 import type {
   PracticeDomain,
   PracticeQuestion,
@@ -193,7 +194,10 @@ export function setTokenExpiredCallback(callback: () => void): void {
 
 // Headers
 function getHeaders(requireAuth = true): Record<string, string> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    [FEATURES_HEADER]: SUPPORTED_FEATURES,
+  };
   if (!requireAuth) return headers;
 
   const token = getAccessToken();
@@ -521,6 +525,7 @@ export async function getArticles(options?: { topic?: string; subtopic?: string;
       audioUrl: item.audio_url ? String(item.audio_url) : null,
       contentId: item.content_id != null ? String(item.content_id) : null,
       position: typeof item.position === 'number' ? item.position : null,
+      ...freshnessFields(item),
     };
 
     if (article.createdAt) {
@@ -564,8 +569,14 @@ export async function getArticles(options?: { topic?: string; subtopic?: string;
   };
 }
 
-export async function getArticleContent(articleId: string): Promise<{ content: string; contentId?: string; articleViewId?: number; error?: boolean }> {
-  const response = await fetchWithLogging(`${API_BASE_URL}/articles/content/${articleId}`, {
+export async function getArticleContent(
+  articleId: string,
+  options?: { refresh?: boolean },
+): Promise<{ content: string; contentId?: string; articleViewId?: number; freshness?: ArticleFreshness; error?: boolean }> {
+  // refresh=1: an open live blog checking for new updates. Not a new open, so
+  // the API records no view.
+  const query = options?.refresh ? '?refresh=1' : '';
+  const response = await fetchWithLogging(`${API_BASE_URL}/articles/content/${articleId}${query}`, {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({}),
@@ -585,7 +596,7 @@ export async function getArticleContent(articleId: string): Promise<{ content: s
       articleViewId = typeof data.article_view_id === 'number' ? data.article_view_id : parseInt(data.article_view_id, 10);
     }
     const contentId = data.content_id != null ? String(data.content_id) : undefined;
-    return { content: data.content, contentId, articleViewId };
+    return { content: data.content, contentId, articleViewId, freshness: parseFreshness(data) };
   }
   return { content: data.error || 'Failed to load article content.', error: true };
 }
@@ -678,7 +689,39 @@ async function checkGuestQuota(response: Response): Promise<void> {
 }
 
 function getGuestHeaders(): Record<string, string> {
-  return { 'Content-Type': 'application/json' };
+  return { 'Content-Type': 'application/json', [FEATURES_HEADER]: SUPPORTED_FEATURES };
+}
+
+/** Live-blog and story-update fields of a feed or summary item (R-113). */
+function freshnessFields(item: Record<string, unknown>): Pick<Article, 'isLive' | 'liveLastUpdateAt' | 'updatedAt' | 'updatedSinceRead'> {
+  return {
+    isLive: item.is_live === true,
+    liveLastUpdateAt: typeof item.live_last_update_at === 'string' ? item.live_last_update_at : null,
+    updatedAt: typeof item.updated_at === 'string' ? item.updated_at : null,
+    updatedSinceRead: item.updated_since_read === true,
+  };
+}
+
+/** Live-blog and story-update state of an article content response (R-113). */
+function parseFreshness(data: Record<string, unknown>): ArticleFreshness {
+  const live = data.live && typeof data.live === 'object' ? data.live as Record<string, unknown> : null;
+  const updates = live && Array.isArray(live.updates) ? live.updates as Record<string, unknown>[] : [];
+  return {
+    isLive: data.is_live === true,
+    updatedAt: typeof data.updated_at === 'string' ? data.updated_at : null,
+    live: live
+      ? {
+          status: typeof live.status === 'string' ? live.status : null,
+          lastUpdateAt: typeof live.last_update_at === 'string' ? live.last_update_at : null,
+          keyPoints: Array.isArray(live.key_points) ? (live.key_points as unknown[]).map(String) : [],
+          updates: updates.map(u => ({
+            id: u.id != null ? String(u.id) : null,
+            at: typeof u.at === 'string' ? u.at : null,
+            text: String(u.text ?? ''),
+          })),
+        }
+      : null,
+  };
 }
 
 // ========= GUEST ARTICLES =========
@@ -753,6 +796,7 @@ export async function getGuestArticles(options?: { maxArticles?: number; sinceId
       audioUrl: item.audio_url ? String(item.audio_url) : null,
       contentId: item.content_id != null ? String(item.content_id) : null,
       position: typeof item.position === 'number' ? item.position : null,
+      ...freshnessFields(item),
     };
 
     if (article.createdAt) {
@@ -789,7 +833,7 @@ export async function getGuestArticles(options?: { maxArticles?: number; sinceId
   };
 }
 
-export async function getGuestArticleContent(articleId: string, targetLanguage?: string, cefrLevel?: string): Promise<{ content: string; error?: boolean }> {
+export async function getGuestArticleContent(articleId: string, targetLanguage?: string, cefrLevel?: string): Promise<{ content: string; freshness?: ArticleFreshness; error?: boolean }> {
   const body: Record<string, unknown> = {};
   if (targetLanguage) body.target_language = targetLanguage;
   if (cefrLevel) body.cefr_level = cefrLevel;
@@ -810,7 +854,7 @@ export async function getGuestArticleContent(articleId: string, targetLanguage?:
 
   const data = await response.json();
   if (data.content) {
-    return { content: data.content };
+    return { content: data.content, freshness: parseFreshness(data) };
   }
   return { content: data.error || 'Failed to load article content.', error: true };
 }
@@ -870,6 +914,7 @@ export async function getSingleArticleSummary(
     audioUrl: item.audio_url ? String(item.audio_url) : null,
     contentId: item.content_id != null ? String(item.content_id) : null,
     position: typeof item.position === 'number' ? item.position : null,
+    ...freshnessFields(item),
   };
 
   if (article.createdAt) {

@@ -33,7 +33,7 @@ var s=(window.__reetlePrefetch=window.__reetlePrefetch||{});
 s.articlesAuthed=authed;
 if(authed){
 s.articlesKey='{}';
-s.articles=fetch(API+'/articles/article-summaries',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:'{}'});
+s.articles=fetch(API+'/articles/article-summaries',{method:'POST',headers:{'Content-Type':'application/json','X-Reetle-Features':'live-blogs','Authorization':'Bearer '+token},body:'{}'});
 }else{
 var lang=localStorage.getItem('reetle-guest-language');
 var level=localStorage.getItem('reetle-guest-level');
@@ -44,7 +44,7 @@ if(t)body.target_language=t;
 if(t||l)body.familiar_language='en';
 if(l)body.cefr_level=l;
 s.articlesKey=JSON.stringify(body);
-s.articles=fetch(API+'/articles/guest/article-summaries',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:s.articlesKey});
+s.articles=fetch(API+'/articles/guest/article-summaries',{method:'POST',headers:{'Content-Type':'application/json','X-Reetle-Features':'live-blogs'},credentials:'include',body:s.articlesKey});
 }
 if(s.articles)s.articles.catch(function(){});
 }catch(e){}})();`;

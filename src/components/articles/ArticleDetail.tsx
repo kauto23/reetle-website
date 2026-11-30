@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import TranslationSheet from '@/components/articles/TranslationSheet';
 import TranslationDemoBanner from '@/components/articles/TranslationDemoBanner';
@@ -15,7 +15,9 @@ import { useSubscription } from '@/contexts/SubscriptionContext';
 import { getArticleContent, getGuestArticleContent, getSingleArticleSummary, getArticleQuestions, getGuestArticleQuestions, GuestQuotaError, FreeTierQuotaError } from '@/services/api';
 import { recordViewContent } from '@/lib/acquisition';
 import { prefetchQuiz } from '@/services/quizCache';
-import type { Article } from '@/types/article';
+import type { Article, ArticleFreshness } from '@/types/article';
+import { ArticleFreshnessStrip, LiveSectionHeading, useLiveBlogStrings } from '@/components/articles/LiveBlog';
+import { liveHeadingIndex, localiseLiveTimeStamps } from '@/lib/liveBlog';
 import { useHasHover } from '@/hooks/useHasHover';
 import { useLoginUrl } from '@/hooks/useLoginUrl';
 import { Button } from '@/components/ui/button';
@@ -204,6 +206,9 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
   const [isContentRefreshing, setIsContentRefreshing] = useState(false);
   const [showRefreshMsg, setShowRefreshMsg] = useState(false);
   const [refreshMsgIdx, setRefreshMsgIdx] = useState(0);
+  // Live blogs and updated stories (R-113), from the content response.
+  const [freshness, setFreshness] = useState<ArticleFreshness | null>(null);
+  const liveStrings = useLiveBlogStrings();
   const hasHover = useHasHover();
   const contentRef = useRef<HTMLDivElement>(null);
   const headlineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,7 +223,24 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
   const prevLangRef = useRef(activeLang);
   const prevLevelRef = useRef(activeLevel);
 
-  const paragraphs = content ? content.split('\n\n') : [];
+  const isLiveNow = freshness ? freshness.isLive : !!article?.isLive;
+  const liveEnded = freshness?.live?.status === 'ended';
+  const isLiveBlog = isLiveNow || liveEnded;
+
+  // A live blog's text is "• key point" lines, the "Latest updates" heading,
+  // then "HH:MM – update" paragraphs (UK time) newest first. The times are
+  // shown in the reader's own time; "HH:MM" keeps its length, so selection
+  // offsets are unchanged.
+  const paragraphs = useMemo(() => {
+    const raw = content ? content.split('\n\n') : [];
+    const updates = freshness?.live?.updates;
+    if (!updates) return raw;
+    const heading = liveHeadingIndex(raw);
+    if (heading == null) return raw;
+    return localiseLiveTimeStamps(raw, heading + 1, updates.map(u => u.at));
+  }, [content, freshness]);
+  const liveHeadingIdx = isLiveBlog ? liveHeadingIndex(paragraphs) : null;
+  const hasKeyPoints = isLiveBlog && paragraphs.length > 0 && paragraphs[0].startsWith('• ');
 
   // Update article if context data arrives later (e.g. page refresh)
   useEffect(() => {
@@ -295,6 +317,7 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
           if (result.error) setError(result.content);
           else {
             setContent(result.content);
+            setFreshness(result.freshness ?? null);
             setArticleViewId(result.articleViewId);
             setContentId(result.contentId ?? null);
             recordViewContent(articleId);
@@ -305,6 +328,7 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
           if (result.error) setError(result.content);
           else {
             setContent(result.content);
+            setFreshness(result.freshness ?? null);
             recordViewContent(articleId);
           }
         }
@@ -331,6 +355,34 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
     return () => { cancelled = true; controller.abort(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [articleId, isAuthenticated, authLoading, activeLang, activeLevel]);
+
+  // ── Live blog: fetch it again every minute while it is open ───────────────
+  // Signed-in readers only: refresh=1 records no view. A guest's open counts
+  // against the guest daily limit, so guests see new updates on their next visit.
+
+  const selectionOpenRef = useRef(false);
+  selectionOpenRef.current = !!selectedText || !!activeSelection;
+
+  useEffect(() => {
+    if (!isLiveNow || !isAuthenticated || !articleId || contentLoading) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      // Don't move the text under a reader who is translating.
+      if (selectionOpenRef.current || document.hidden) return;
+      try {
+        const result = await getArticleContent(articleId, { refresh: true });
+        if (cancelled || result.error) return;
+        setFreshness(result.freshness ?? null);
+        setContent(prev => {
+          if (prev !== result.content) setHighlightsByPara({});
+          return result.content;
+        });
+      } catch (err) {
+        console.warn('Live blog refresh failed:', err);
+      }
+    }, 60_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [isLiveNow, isAuthenticated, articleId, contentLoading]);
 
   // ── "Writing to your level" message for on-demand generation ───────────────
 
@@ -400,7 +452,7 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
   // ── Prefetch quiz questions when button becomes visible ─────────────────────
 
   useEffect(() => {
-    if (!hasPassedHalf || contentLoading || quotaExceeded || freeTierQuota || !articleId) {
+    if (!hasPassedHalf || contentLoading || quotaExceeded || freeTierQuota || !articleId || isLiveNow) {
       setQuizStatus('idle');
       return;
     }
@@ -731,7 +783,18 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
                 )}
               </div>
 
-              {!quotaExceeded && !freeTierQuota && !error && (
+              {!contentLoading && !quotaExceeded && !freeTierQuota && (
+                <ArticleFreshnessStrip
+                  strings={liveStrings}
+                  isLive={isLiveNow}
+                  liveEnded={liveEnded}
+                  lastUpdateAt={freshness?.live?.lastUpdateAt ?? article.liveLastUpdateAt ?? null}
+                  updatedAt={freshness?.updatedAt ?? null}
+                />
+              )}
+
+              {/* Live blogs have no audio while they run. */}
+              {!quotaExceeded && !freeTierQuota && !error && !isLiveNow && (
                 <div className="-mx-4 px-4 sm:mx-0 sm:px-0 empty:hidden">
                   {isAuthenticated ? (
                     <ArticleAudioPlayer article={article} contentId={contentId} />
@@ -919,15 +982,21 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
                   </div>
                 ) : content ? (
                   <div className="space-y-md">
+                    {hasKeyPoints && <LiveSectionHeading label={liveStrings.keyPoints} />}
                     {paragraphs.map((paragraph, index) => {
+                      // The API's "Latest updates" line becomes a section heading.
+                      if (index === liveHeadingIdx) {
+                        return <LiveSectionHeading key={index} label={liveStrings.latestUpdates} isLive={isLiveNow} />;
+                      }
                       const locked = highlightsByPara[index] || [];
                       const isActiveHere = activeSelection?.paraIdx === index;
+                      const inTimeline = liveHeadingIdx != null && index > liveHeadingIdx;
                       return (
                         <p
                           key={index}
                           ref={(el) => { paragraphRefs.current[index] = el; }}
                           data-pidx={index}
-                          className="text-[18px] leading-[1.7] text-primary font-outfit cursor-text"
+                          className={`text-[18px] leading-[1.7] text-primary font-outfit cursor-text${inTimeline ? ' border-l-2 border-border pl-[12px]' : ''}`}
                           style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                           onClick={onWordClick}
                         >
@@ -954,7 +1023,8 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
                 )}
               </div>
 
-              {hasPassedHalf && !contentLoading && !quotaExceeded && !freeTierQuota && quizStatus !== 'failed' && (
+              {/* No quiz while a live blog runs: its text keeps changing. */}
+              {hasPassedHalf && !contentLoading && !quotaExceeded && !freeTierQuota && !isLiveNow && quizStatus !== 'failed' && (
                 <div className="mt-xl pt-lg border-t border-ui-border min-h-[48px] flex items-center justify-center">
                   {quizStatus === 'ready' ? (
                     <Button asChild size="lg" className="w-full">
