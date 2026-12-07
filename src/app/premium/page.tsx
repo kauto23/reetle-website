@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Languages,
   TrendingUp,
+  Sunrise,
   CheckCircle2,
   CreditCard,
   Loader2,
@@ -40,13 +41,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
+// The rows that change when Premium ends. Reading is unlimited for everyone (R-125).
 const LIMITED_FEATURES = [
-  { name: 'Read articles', free: '3 a day', premium: 'Unlimited', Icon: BookOpen },
+  { name: 'Hoy daily brief', free: 'Wednesdays', premium: 'Every day', Icon: Sunrise },
   { name: 'Listen to audio', free: '1 a day', premium: 'Unlimited', Icon: Headphones },
   { name: 'Practice questions', free: '5 a day', premium: 'Unlimited', Icon: GraduationCap },
 ];
 
 const FEATURES = [
+  { name: 'Read articles', free: 'Unlimited', premium: 'Unlimited', Icon: BookOpen },
   ...LIMITED_FEATURES,
   { name: 'Translate words', free: 'Included', premium: 'Included', Icon: Languages },
   { name: 'Track progress', free: 'Included', premium: 'Included', Icon: TrendingUp },
@@ -80,7 +83,7 @@ function PremiumPageContent() {
         icon={<CheckCircle2 className="w-9 h-9 text-correct" />}
         iconClassName="bg-correct-bg"
         title="You're on Premium"
-        body="Thanks for supporting Reetle. Reading, listening and practice have no daily limits."
+        body="Thanks for supporting Reetle. Listening and practice have no daily limits, and Hoy arrives every morning."
       >
         <Button asChild size="xl" className="w-full max-w-[400px]">
           <Link href="/">Continue reading</Link>
@@ -134,10 +137,10 @@ function Paywall() {
       <div className="max-w-[680px] mx-auto px-4">
         <div className="text-center mb-10">
           <h1 className="text-display-lg font-semibold tracking-tight text-ui-foreground mb-3 leading-tight">
-            No daily limits
+            No limits on listening or practice
           </h1>
           <p className="text-body-lg text-ui-muted-foreground max-w-[480px] mx-auto">
-            Read, listen and practise as much as you like with Reetle Premium.
+            Listen to every article, practise as much as you like and get Hoy, your daily brief, every morning.
           </p>
         </div>
 
@@ -340,7 +343,7 @@ function EndingView({
   }
 
   const body = canResumeHere
-    ? 'Auto-renew is off. Turn it back on to keep reading, listening and practising without limits.'
+    ? 'Auto-renew is off. Turn it back on to keep listening and practising without limits, and keep Hoy every morning.'
     : `It's billed through ${storeName(platform)}. Turn auto-renew back on there to keep it.`;
 
   return (

@@ -89,11 +89,11 @@ export default function PaymentSuccessPage() {
                 Welcome to Premium
               </h1>
               <p className="text-body-lg text-ui-muted-foreground mb-4 max-w-md mx-auto">
-                No more daily limits. Read, listen and practise as much as you like.
+                No more daily limits on listening or practice. Hoy arrives every morning.
               </p>
               <p className="text-body-md text-ui-muted-foreground mb-10 max-w-md mx-auto">
-                Premium is now active in the Reetle app too. Open it on your phone, signed in
-                with the same account, and the limits are gone.
+                Premium is now active in the Reetle app too. Open it on your phone and sign in
+                with the same account to use it there.
               </p>
               <Button asChild size="lg">
                 <Link href="/">Start reading</Link>

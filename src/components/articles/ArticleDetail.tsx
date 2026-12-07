@@ -969,7 +969,7 @@ export default function ArticleDetail({ articleId }: ArticleDetailProps) {
                         </p>
                         <div className="flex justify-center">
                           <Button asChild size="lg" className="w-full max-w-[320px]">
-                            <Link href="/premium">Go Premium for unlimited access</Link>
+                            <Link href="/premium">See what Premium includes</Link>
                           </Button>
                         </div>
                         {freeTierQuota.resetsAt && (

@@ -584,7 +584,7 @@ export default function ProfilePage() {
                 ) : (
                   <div>
                     <p className="text-body-sm text-ui-muted-foreground mb-3">
-                      Premium removes the daily limits on reading, listening and practice.
+                      Premium removes the daily limits on listening and practice, and brings Hoy every morning.
                     </p>
                     <Button asChild size="sm">
                       <Link href="/premium">Upgrade to Premium</Link>
