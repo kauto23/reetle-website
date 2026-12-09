@@ -13,7 +13,7 @@ export default function PrivacyPage() {
         <Card className="max-w-[800px] mx-auto">
           <CardContent className="p-6 sm:p-8 prose-content">
           <h1 className="text-display-md tracking-tight text-ui-foreground mb-1">Privacy Policy</h1>
-          <p className="text-body-md text-ui-muted-foreground mb-8">Last updated: October 2026</p>
+          <p className="text-body-md text-ui-muted-foreground mb-8">Last updated: December 2026</p>
 
           <h2 className="text-title-lg text-primary mt-xl mb-md">1. Introduction</h2>
           <p className="text-body-md text-primary">
@@ -68,6 +68,9 @@ export default function PrivacyPage() {
               Measure which adverts bring people to Reetle, so we spend less on advertising (on iPhone, only if you allow
               tracking)
             </li>
+            <li className="text-body-md text-primary">
+              Show adverts in the app to people using Reetle for free (Premium has no adverts)
+            </li>
             <li className="text-body-md text-primary">Ensure the security of our services</li>
           </ul>
 
@@ -96,9 +99,28 @@ export default function PrivacyPage() {
               <strong>Meta:</strong> measuring which adverts lead to visits, sign-ups and purchases on reetle.co, and, through
               AppsFlyer, in the app if you allow tracking
             </li>
+            <li className="text-body-md text-primary">
+              <strong>Google AdMob:</strong> showing adverts in the app to people without Premium (see Adverts in the app below)
+            </li>
             <li className="text-body-md text-primary"><strong>Resend:</strong> sending emails about your account and subscription</li>
             <li className="text-body-md text-primary"><strong>Slack:</strong> internal notices to our team, such as a new subscription</li>
           </ul>
+
+          <h3 className="text-title-md text-primary mt-lg mb-sm">Adverts in the app</h3>
+          <p className="text-body-md text-primary mb-md">
+            If you use the app without Premium, you see adverts from Google AdMob. Premium has none. To show and measure
+            adverts, Google collects your device&apos;s advertising identifier (on iPhone, only if you allow tracking), your
+            approximate location from your IP address, which adverts you see and tap, and how the app performs and crashes.
+            Google uses this under its own privacy policy, as explained at{' '}
+            <a href="https://policies.google.com/technologies/partner-sites" className="underline">
+              policies.google.com/technologies/partner-sites
+            </a>
+            .
+          </p>
+          <p className="text-body-md text-primary">
+            In the UK, the EU and Switzerland we ask for your consent before personalised adverts are shown, and you can
+            change your choice at any time in Profile &gt; Privacy choices.
+          </p>
 
           <h2 className="text-title-lg text-primary mt-xl mb-md">6. Your Rights</h2>
           <p className="text-body-md text-primary mb-md">You have the right to:</p>
